@@ -3,7 +3,9 @@ name: pipeline watchdog
 # Checks the Databricks jobs and tables once a day from outside Databricks (ops/watchdog.py), so it still
 # fires when the Databricks scheduler doesn't. A problem opens an issue labeled `watchdog` (or comments
 # on the open one) and fails the run, which makes GitHub email the repo owner. The next clean run closes
-# the issue. GitHub disables scheduled workflows after 60 days without repository activity.
+# the issue. With --wake it also starts each stopped daily job once by hand, which woke the idle Free
+# Edition workspace in December 2026 (see ops/watchdog.py). GitHub disables scheduled workflows after
+# 60 days without repository activity.
 #
 # Secrets: DATABRICKS_HOST (the workspace URL) and DATABRICKS_TOKEN (a personal access token; when it
 # expires, the watchdog reports an HTTP 403 rather than going quiet).
@@ -37,7 +39,7 @@ jobs:
         env:
           DATABRICKS_HOST: ${{ secrets.DATABRICKS_HOST }}
           DATABRICKS_TOKEN: ${{ secrets.DATABRICKS_TOKEN }}
-        run: python ops/watchdog.py --report report.md
+        run: python ops/watchdog.py --wake --report report.md
 
       - name: Open or update the watchdog issue
         if: steps.watchdog.outcome == 'failure'
