@@ -137,6 +137,61 @@ def test_an_expired_token_becomes_a_reported_problem():
     assert "token may have expired" in checks[0].detail
 
 
+def test_an_http_error_reports_the_databricks_message():
+    # December 2026: the report said only "HTTP 400 Bad Request" for ten days.
+    body = json.dumps({"error_code": "BAD_REQUEST", "message": "Cannot start warehouse 'Serverless Starter "
+                       "Warehouse' with Serverless Compute since it is disabled in global warehouse config."})
+    refused = urllib.error.HTTPError("https://h", 400, "Bad Request", {}, io.BytesIO(body.encode()))
+    detail = watchdog.http_error_detail(refused)
+    assert detail.startswith("HTTP 400 Bad Request (Cannot start warehouse") and "disabled in global" in detail
+    plain = urllib.error.HTTPError("https://h", 502, "Bad Gateway", {}, io.BytesIO(b"<html>upstream\n down</html>"))
+    assert watchdog.http_error_detail(plain) == "HTTP 502 Bad Gateway (<html>upstream down</html>)"
+
+
+class StoppedScheduler:
+    """Every job is deployed and unpaused, but nothing has run for ten days."""
+
+    def __init__(self, refuse=False):
+        self.started, self.refuse = [], refuse
+
+    def jobs(self):
+        return [{"job_id": i, "settings": {"name": f"[dev someone] {name}", "schedule": {"pause_status": "UNPAUSED"}}}
+                for i, name in enumerate(watchdog.JOB_LIMITS_H)]
+
+    def runs(self, job_id):
+        return [run(10 * 24)]
+
+    def run_now(self, job_id):
+        if self.refuse:
+            raise urllib.error.HTTPError("https://h", 403, "Forbidden", {}, io.BytesIO(b""))
+        self.started.append(job_id)
+        return 1000 + job_id
+
+
+def test_wake_starts_only_the_stopped_daily_jobs():
+    db = StoppedScheduler()
+    checks = watchdog.job_checks(db, NOW, wake=True)
+    names = list(watchdog.JOB_LIMITS_H)
+    assert [names[i] for i in db.started] == list(watchdog.WAKE_JOBS)
+    by_name = {c.name: c for c in checks}
+    # Still a problem: only the next scheduled run shows the scheduler is back.
+    assert by_name["job `daily-features`"].status == "not firing"
+    assert "started run 1002 by hand" in by_name["job `daily-features`"].detail
+    assert "by hand" not in by_name["job `train-forecast`"].detail
+
+
+def test_without_wake_nothing_is_started():
+    db = StoppedScheduler()
+    watchdog.job_checks(db, NOW)
+    assert db.started == []
+
+
+def test_a_refused_wake_is_reported_not_raised():
+    checks = watchdog.job_checks(StoppedScheduler(refuse=True), NOW, wake=True)
+    detail = {c.name: c for c in checks}["job `wait-time-ingest`"].detail
+    assert "couldn't start a run by hand: HTTP 403 Forbidden: the token may have expired" in detail
+
+
 def test_main_exits_1_and_writes_the_report_without_credentials(tmp_path, monkeypatch):
     monkeypatch.delenv("DATABRICKS_HOST", raising=False)
     monkeypatch.delenv("DATABRICKS_TOKEN", raising=False)

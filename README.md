@@ -369,6 +369,13 @@ What keeps the pipeline running, and how you find out when it isn't:
   A problem opens an issue labeled `watchdog` (or comments on the open one) and fails the run, so GitHub emails
   about it. The next clean run closes the issue. Run on the November outage, it reported four jobs not firing, the
   crowd calendar 5 days stale and wait-time volume at 8% of a normal day.
+- **Waking a stopped scheduler.** The scheduler stopped again on December 1 and stayed stopped for ten days. The
+  SQL warehouse also refused to start ("serverless compute ... disabled in global warehouse config"), although the
+  workspace's settings still said serverless was on. Signing in and reading the API changed nothing; one run
+  started by hand brought the warehouse back within minutes. Free Edition seems to idle a workspace nobody is using,
+  and a person starting a run wakes it. So when a daily job isn't firing, the watchdog now starts it once by hand
+  (`--wake`). It still reports the problem, because only the next scheduled run shows the scheduler is back. Its
+  error lines now carry Databricks' own message: for ten days the report said only "HTTP 400 Bad Request".
 - **Deploy on merge** ([deploy.yml](.github/workflows/deploy.yml)). After the tests pass on `main`, the bundle is
   deployed, so a merged fix can't sit undeployed. (The Open-Meteo rate-limit fix did, for 13 days, while
   `daily-features` kept failing on HTTP 429.)
