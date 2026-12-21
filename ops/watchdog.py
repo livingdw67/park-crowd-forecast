@@ -41,10 +41,9 @@ CATALOG, SCHEMA = "workspace", "parks"
 
 # Scheduled jobs and the most hours allowed since their last success, and since the scheduler last
 # started one. Each limit is the schedule's gap plus a little slack, judged at the workflow's check time
-# (about 10:30am Eastern): a daily job that missed this morning is 28+ hours old by then, and the hourly
-# ingest is 12+ hours old only if every run since 10pm missed.
+# (about 10:30am Eastern): a daily job that missed this morning is 28+ hours old by then. The hourly wait
+# times are fetched on GitHub Actions now (ops/fetch_wait_times.py), so no Databricks job runs hourly.
 JOB_LIMITS_H = {
-    "wait-time-ingest": 12,                     # hourly 8am-10pm ET; the overnight gap is 10 hours
     "crowd-calendar-ingest": 26,                # daily 6:00 ET
     "daily-features": 26,                       # daily 6:30 ET
     "train-forecast": 7 * 24 + 2,               # Mondays 7:00 ET
@@ -54,11 +53,13 @@ JOB_LIMITS_H = {
 # The jobs --wake starts by hand when their scheduler has stopped: the cheap daily ones, in schedule order. They
 # start together, so daily-features may read yesterday's crowd calendar; the scheduler catches up the next day.
 # The weekly jobs (retrain, comparison parks) wait for their Monday run.
-WAKE_JOBS = ("wait-time-ingest", "crowd-calendar-ingest", "daily-features")
+WAKE_JOBS = ("crowd-calendar-ingest", "daily-features")
 
 # Tables, the column that stamps each load, and the most hours allowed since the newest load.
 TABLE_LIMITS_H = {
-    "raw_wait_times": ("fetched_at", 12),
+    # Loaded by daily-features at 6:30 ET. Its newest fetch is the previous night's 10pm one, which is
+    # 12-14 hours old at check time; a missed fetch day or load makes it 36+.
+    "raw_wait_times": ("fetched_at", 16),
     "raw_crowd_calendar": ("scraped_at", 26),
     "raw_weather_daily": ("fetched_at", 26),
     "crowd_forecast": ("scored_at", 26),
@@ -69,6 +70,8 @@ RETUNE_LOG, MONITOR_LIMIT_H = "retune_log", 26
 
 # Wait-time rows fetched in the last 24 hours must reach this share of a normal day: the median of the
 # previous 14 days that had any rows. Days with none are left out, so an outage doesn't lower the bar.
+# With the load once a day, this morning's fetches aren't loaded yet at check time, so the last 24 hours
+# hold about 11-12 of a day's 15 fetches: a share near 75% is normal.
 MIN_VOLUME_SHARE = 0.5
 
 RUNS_TO_READ = 25

@@ -12,7 +12,7 @@ name: pipeline watchdog
 
 on:
   schedule:
-    - cron: "30 15 * * *"   # 10:30am EST / 11:30am EDT: after the 6:00 and 6:30 daily jobs and the first hourly ingests
+    - cron: "30 15 * * *"   # 10:30am EST / 11:30am EDT: after the 6:00 and 6:30 daily jobs
   workflow_dispatch:
 
 permissions:

@@ -330,7 +330,6 @@ from the CLI profile, so log in once first:
 databricks auth login --host <your workspace URL> --profile free
 cd databricks
 databricks bundle deploy --profile free
-databricks bundle run wait_time_ingest --profile free
 ```
 
 Run the crowd calendar backfill once (later daily runs refresh two months back and two ahead):
@@ -339,23 +338,35 @@ Run the crowd calendar backfill once (later daily runs refresh two months back a
 databricks bundle run crowd_calendar_ingest --profile free --params backfill=true
 ```
 
-The `daily-features` job (6:30am Eastern) refreshes weather and rebuilds `calendar_features`.
+The `daily-features` job (6:30am Eastern) loads the day's wait-time files, refreshes weather and rebuilds
+`calendar_features`.
 
 The `comparison-calendar-ingest` job (Mondays 5am Eastern) scrapes the comparison parks in
 `seeds/parks.csv` into `raw_crowd_calendar_comparison`, kept apart so the forecast and app only see
 Universal, then reruns the Epic Universe impact study. Its first run backfills from July 2021 on its
 own; that history was fetched from a laptop and copied into the volume to save Free Edition compute.
 
-The `wait-time-ingest` job runs hourly 8am-10pm Eastern. Each run saves the raw JSON to the
-`raw_files` volume and merges parsed rows into `raw_wait_times`, keyed on ride and `last_updated`.
+Ride wait times are fetched hourly, 8am-10pm Eastern, by GitHub Actions rather than Databricks
+([fetch_wait_times.py](ops/fetch_wait_times.py), [fetch-wait-times.yml](.github/workflows/fetch-wait-times.yml)).
+Each run saves the raw JSON to the `raw_files` volume through the Files API, which starts no compute. Once a day
+the `wait_times` task of `daily-features` ([01_load_wait_times.py](databricks/src/01_load_wait_times.py)) merges
+the new files into `raw_wait_times`, keyed on ride and `last_updated`, and records each file in
+`raw_wait_time_files`. The fetch time comes from the file name, so the crowd index's one-hour staleness rule
+still holds.
+
+Until December 2026 an hourly Databricks job did the fetching. Its fifteen serverless runs a day were about 70% of
+the workspace's compute (154 of 347 DBUs over 45 days in `system.billing.usage`, plus a one-off Genie spike), and
+Free Edition turns compute off for the rest of the day when a workspace goes over its quota. The workflow uses the
+`DATABRICKS_HOST` and `DATABRICKS_TOKEN` secrets the watchdog uses.
 
 ## Operations
 
 What keeps the pipeline running, and how you find out when it isn't:
 
 - **Failure emails.** The daily and weekly jobs email the deploying user when a run fails or exceeds its timeout
-  (each job has one, a few times its typical run). The hourly wait-time ingest has no email, so an outage
-  doesn't send one an hour; the watchdog reports it once a day instead.
+  (each job has one, a few times its typical run). The hourly wait-time fetch on GitHub Actions doesn't fail its
+  run on a problem, so an outage doesn't send fifteen emails a day. It shows a warning, keeps any snapshot it
+  couldn't upload as an artifact, and the watchdog reports `raw_wait_times` going stale once a day.
 - **Watchdog outside Databricks** ([ops/watchdog.py](ops/watchdog.py), [watchdog.yml](.github/workflows/watchdog.yml)).
   A check inside Databricks can't report a scheduler that has stopped, since it stops with it. In November 2026 no
   job ran for five days while every schedule still read UNPAUSED. So a GitHub Actions job asks the Databricks REST
@@ -363,7 +374,7 @@ What keeps the pipeline running, and how you find out when it isn't:
   - Has each scheduled job succeeded within its limit?
   - Has the scheduler itself started a run within that limit? This separates "stopped" from "failing", and a
     manual rerun doesn't hide a stopped scheduler.
-  - Are the tables fresh, and did the wait-time ingest write a normal day's volume (at least half the 14-day median)?
+  - Are the tables fresh, and did the wait-time load write a normal day's volume (at least half the 14-day median)?
   - Has the forecast monitor (below) asked for a person?
 
   A problem opens an issue labeled `watchdog` (or comments on the open one) and fails the run, so GitHub emails
