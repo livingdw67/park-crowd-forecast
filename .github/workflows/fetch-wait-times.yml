@@ -1,0 +1,63 @@
+name: fetch wait times
+
+# Hourly ride wait times from queue-times.com into the Databricks volume (ops/fetch_wait_times.py). This used
+# to be a Databricks job; fifteen serverless runs a day were most of the Free Edition workspace's compute.
+# Uploading a file through the Files API starts no compute, and the daily-features job loads the day's files
+# in one run.
+#
+# Cron is UTC. 12:00-03:59 UTC covers 8am-10pm Eastern in both winter (UTC-5) and summer (UTC-4) time, and the
+# script skips the one hour a day that falls outside. Minute 7 avoids the top of the hour, when GitHub's
+# scheduler is busiest and runs start late. GitHub disables scheduled workflows after 60 days without
+# repository activity; the watchdog reports `raw_wait_times` going stale if that happens.
+#
+# A failed fetch doesn't fail the run. GitHub emails every failed scheduled run, which would be up to fifteen
+# emails a day through an outage; the old job left out its failure email for the same reason. The run shows a
+# warning instead, keeps any snapshot it couldn't upload as an artifact, and the daily watchdog reports
+# `raw_wait_times` going stale.
+#
+# Secrets: DATABRICKS_HOST and DATABRICKS_TOKEN, the same as the watchdog and deploy workflows.
+
+on:
+  schedule:
+    - cron: "7 0-3,12-23 * * *"
+  workflow_dispatch:
+    inputs:
+      force:
+        description: Fetch even outside 8am-10pm Eastern
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency: fetch-wait-times
+
+jobs:
+  fetch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          sparse-checkout: |
+            ops
+            databricks/src/parks_lib
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.11"
+
+      - id: fetch
+        continue-on-error: true
+        env:
+          DATABRICKS_HOST: ${{ secrets.DATABRICKS_HOST }}
+          DATABRICKS_TOKEN: ${{ secrets.DATABRICKS_TOKEN }}
+        run: python ops/fetch_wait_times.py --out unsent ${{ inputs.force && '--force' || '' }}
+
+      # A snapshot that couldn't be uploaded is kept here; copy it up with `databricks fs cp -r` (see the script).
+      - if: steps.fetch.outcome == 'failure'
+        uses: actions/upload-artifact@v4
+        with:
+          name: unsent-wait-times-${{ github.run_id }}
+          path: unsent/
+          if-no-files-found: ignore
+          retention-days: 30

@@ -176,7 +176,7 @@ def test_wake_starts_only_the_stopped_daily_jobs():
     by_name = {c.name: c for c in checks}
     # Still a problem: only the next scheduled run shows the scheduler is back.
     assert by_name["job `daily-features`"].status == "not firing"
-    assert "started run 1002 by hand" in by_name["job `daily-features`"].detail
+    assert f"started run {1000 + names.index('daily-features')} by hand" in by_name["job `daily-features`"].detail
     assert "by hand" not in by_name["job `train-forecast`"].detail
 
 
@@ -188,7 +188,7 @@ def test_without_wake_nothing_is_started():
 
 def test_a_refused_wake_is_reported_not_raised():
     checks = watchdog.job_checks(StoppedScheduler(refuse=True), NOW, wake=True)
-    detail = {c.name: c for c in checks}["job `wait-time-ingest`"].detail
+    detail = {c.name: c for c in checks}["job `crowd-calendar-ingest`"].detail
     assert "couldn't start a run by hand: HTTP 403 Forbidden: the token may have expired" in detail
 
 

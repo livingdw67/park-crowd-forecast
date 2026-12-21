@@ -1,6 +1,6 @@
 # Databricks Asset Bundle for the theme park crowd forecast (Free Edition, serverless).
 # Deploy:  databricks bundle deploy --profile free
-# Run:     databricks bundle run wait_time_ingest --profile free
+# Run:     databricks bundle run daily_features --profile free
 bundle:
   name: park-crowd-forecast
 
