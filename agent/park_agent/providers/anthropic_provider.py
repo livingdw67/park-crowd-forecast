@@ -12,7 +12,7 @@ import json
 
 import anthropic
 
-from park_agent.types import ProviderError, ToolCall, ToolLoopResult
+from park_agent.types import FINAL_ROUND, ProviderError, ToolCall, ToolLoopResult
 
 MAX_TOKENS = 16000
 FALLBACK_BETA = "server-side-fallback-2026-07-01"
@@ -71,7 +71,15 @@ class AnthropicProvider:
                                 "is_error": is_error})
             messages.append({"role": "assistant", "content": response.content})
             messages.append({"role": "user", "content": results})
-        raise ProviderError(f"no answer after {max_rounds} tool rounds", retryable=False)
+        # Out of tool rounds: one more call that can't use tools, so what the tools found isn't thrown away
+        messages[-1]["content"].append({"type": "text", "text": FINAL_ROUND})
+        response = await self._create(model, system=system, tools=specs, tool_choice={"type": "none"},
+                                      messages=messages, output_config={"effort": effort})
+        usage.add(response.usage.input_tokens, response.usage.output_tokens)
+        text = "".join(b.text for b in response.content if b.type == "text")
+        if not text:
+            raise ProviderError(f"no answer after {max_rounds} tool rounds", retryable=False)
+        return ToolLoopResult(text=text, calls=calls, rounds=max_rounds + 1)
 
     async def complete_json(self, model, system, prompt, schema, effort, usage):
         response = await self._create(

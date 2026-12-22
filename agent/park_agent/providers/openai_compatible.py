@@ -11,7 +11,7 @@ import json
 
 import openai
 
-from park_agent.types import ProviderError, ToolCall, ToolLoopResult
+from park_agent.types import FINAL_ROUND, ProviderError, ToolCall, ToolLoopResult
 
 MAX_TOKENS = 16000
 
@@ -76,7 +76,16 @@ class OpenAICompatibleProvider:
             for (tc, args, _), (result, is_error) in zip(parsed, outcomes):
                 calls.append(ToolCall(tc.function.name, args, result, is_error))
                 messages.append({"role": "tool", "tool_call_id": tc.id, "content": result})
-        raise ProviderError(f"no answer after {max_rounds} tool rounds", retryable=False)
+        # Out of tool rounds: one more call that can't use tools, so what the tools found isn't thrown away.
+        # OpenAI honours tool_choice="none"; a local server may not, so it gets no tools at all.
+        messages.append({"role": "user", "content": FINAL_ROUND})
+        no_tools = {"tools": specs, "tool_choice": "none"} if self.hosted else {}
+        response, message = await self._create(model=model, messages=messages, **no_tools, **self._options("none"))
+        if response.usage:
+            usage.add(response.usage.prompt_tokens, response.usage.completion_tokens)
+        if message.tool_calls or not message.content:
+            raise ProviderError(f"no answer after {max_rounds} tool rounds", retryable=False)
+        return ToolLoopResult(text=message.content, calls=calls, rounds=max_rounds + 1)
 
     async def complete_json(self, model, system, prompt, schema, effort, usage):
         response, message = await self._create(

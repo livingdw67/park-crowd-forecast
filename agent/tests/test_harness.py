@@ -4,10 +4,16 @@ import pytest
 
 from park_agent.gateway import Gateway
 from park_agent.guardrails import Blocked, check_answer, check_question
-from park_agent.harness import Harness
+from park_agent.harness import Harness, _context
 from park_agent.providers.fake import FakeProvider
 
 pytestmark = pytest.mark.anyio
+
+
+def test_context_names_the_holidays_in_the_forecast_range(tools):
+    context = _context(tools.data)
+    assert "Today is Friday 2026-11-20" in context and "Forecasts cover 2026-11-20 to 2026-12-03" in context
+    assert "Holidays in that range: Thanksgiving Day Thursday 2026-11-26." in context
 
 
 def test_injection_and_oversize_questions_are_blocked():

@@ -51,6 +51,9 @@ class ToolLoopResult:
 # Runs one tool call for a provider's loop: (name, args) -> (result text, is_error)
 Executor = Callable[[str, dict], Awaitable[tuple]]
 
+# Sent when a tool loop runs out of rounds, with tools switched off, so the model answers from what it found
+FINAL_ROUND = "No more tool calls are available. Answer now from the tool results above."
+
 
 class ProviderError(Exception):
     """A failed model call. `retryable` means another provider may succeed (rate limit, overload,

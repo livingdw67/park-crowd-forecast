@@ -1,7 +1,18 @@
 import json
 import pytest
 
-from park_agent.tools import ToolError
+from park_agent.tools import ToolError, park_id
+
+
+def test_park_names_match_exactly():
+    names = {"Universal Studios Florida": 65, "universal studios": 65, "USF": 65, "  Universal   Studios ": 65,
+             "Universal's Islands of Adventure": 64, "ioa": 64, "Epic": 334, "epic universe theme park": 334,
+             "Universal’s Epic Universe": 334, "volcano": 67}
+    assert {name: park_id(name) for name in names} == names
+    # a different park that shares a prefix with an alias is not that park
+    for name in ["Universal Studios Hollywood", "Universal Studios Japan", "Epicot", "Disneyland", "", None]:
+        with pytest.raises(ToolError, match="unknown park"):
+            park_id(name)
 
 def test_forecast_rows_carry_calendar_drivers(tools):
     out = tools.get_forecast("Universal Studios Florida", "2026-11-26", "2026-11-28")

@@ -43,12 +43,21 @@ SPECIALISTS = {
 }
 
 
+# The calendar's formal holiday names, and what people call them
+HOLIDAY_NAMES = {"Washington's Birthday": "Presidents' Day",
+                 "Birthday of Martin Luther King, Jr.": "Martin Luther King Jr. Day"}
+
+
 def _context(data):
     today = data.today()
     dates = data.forecast_dates()
     week = ", ".join(f"{(today + timedelta(days=i)):%A} {today + timedelta(days=i)}" for i in range(7))
+    holidays = ", ".join(f"{HOLIDAY_NAMES.get(name, name)} {day:%A} {day}"
+                         for day, name in data.calendar["holiday_name"].items()
+                         if isinstance(name, str) and dates[0] <= day <= dates[-1])
     return (f"Today is {today:%A} {today}. The next seven days: {week}. Forecasts cover {dates[0]} to "
-            f"{dates[-1]}. Parks: Universal Studios Florida, Islands of Adventure, Epic Universe, Volcano Bay.")
+            f"{dates[-1]}." + (f" Holidays in that range: {holidays}." if holidays else "")
+            + " Parks: Universal Studios Florida, Islands of Adventure, Epic Universe, Volcano Bay.")
 
 
 @dataclass
@@ -97,8 +106,10 @@ class Harness:
         decision = await self.gateway.complete_json(
             "route", "You route questions for a theme park planning assistant. forecast: how busy a park or "
             "day will be, why, or the Epic Universe study. staffing: crew plans, labor cost, waits, what-if "
-            "scenarios. both: needs both. out_of_scope: anything else, including other parks. A question about "
-            "these parks on a date outside the forecast range is still forecast: the analyst explains the range. "
+            "scenarios. both: needs both. out_of_scope: anything else, including other parks. Route by what is "
+            "asked, whatever the date: a crowd question is forecast and a staffing question is staffing even "
+            "when the date is outside the forecast range, since the specialists explain the range. Don't judge "
+            "whether a date is in range; the tools do that. "
             + context,
             question, ROUTE_SCHEMA, turn.request_id, budget)
         turn.route, turn.route_reason = decision["route"], decision["reason"]
