@@ -35,11 +35,19 @@ class ToolError(Exception):
 
 
 def park_id(name):
+    """A park's id from its full name, an alias, or the start of its full name ("universal studios"),
+    with or without the official "Universal's" in front.
+
+    Matching is exact on purpose: "Universal Studios Hollywood" is a different park, not USF.
+    """
     if name in PARK_IDS:
         return PARK_IDS[name]
-    key = (name or "").strip().lower()
-    for alias, pid in ALIASES.items():
-        if key == PARKS[pid].lower() or key.startswith(alias):
+    key = " ".join((name or "").lower().replace("’", "'").split()).removeprefix("universal's ")
+    if key in ALIASES:
+        return ALIASES[key]
+    for full, pid in PARK_IDS.items():
+        full = full.lower()
+        if key and (full.startswith(key) or key.startswith(full)):
             return pid
     raise ToolError(f"unknown park {name!r}; use one of {list(PARK_IDS)}")
 
