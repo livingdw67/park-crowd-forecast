@@ -51,6 +51,13 @@ and the validator rejected dates the user had typed. After the fixes, the run pa
 old validator and 30/30 once regraded from the saved turn checkpoints with the fixed one. A run costs
 about $0.17. Every run is kept in [evals/results/](evals/results/).
 
+On 2026-12-22 the suite ran again on that day's forecast (2026-12-22 to 2027-03-22). Four questions
+were tied to dates that no longer fit (Thanksgiving weekend, Black Friday, Halloween Horror Nights,
+and March 15, 2027, which had come inside the forecast), so they moved to MLK weekend, winter break,
+New Year's Day and June 15, 2027. It passed 29/30. The miss (s03): asked how much worse waits get
+with a crowd 20 points over the forecast, the staffing planner quoted the plan's built-in 15-point
+case instead of calling `what_if`.
+
 ## Load test
 
 [scripts/load_test.py](scripts/load_test.py) runs the real HTTP server and tools with models

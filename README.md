@@ -276,7 +276,8 @@ AI gateway with local-first routing, failover, a circuit breaker and spending ca
 streams answers as Server-Sent Events.
 
 A 30-question eval set, graded without a model judge (route, tools, grounded numbers, no errors),
-passes 30/30 on gpt-5.4-mini at about $0.17 a run. Details, load test results and the distillation
+passed 30/30 on gpt-5.4-mini in October and 29/30 on a fresh run against the 2026-12-22 forecast,
+at about $0.17 a run. Details, load test results and the distillation
 pipeline are in [agent/README.md](agent/README.md).
 
 ## Public app
